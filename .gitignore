@@ -1,0 +1,28 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+*.local
+# CI working files
+ci-reports/
+.ci-tools/
+ci-image.tar
+# Environment and logs
+.env
+.env.*
+*.log
+# Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+# Local assistant and planning files
+CLAUDE.md
+AGENTS.md
+.agents/
+.claude/
+docs/tasks/
+docs/PLAN-*.md
+plans/
