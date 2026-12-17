@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+ci-reports
+.ci-tools
+ci-image.tar
+.git
+.github
+.agents
+.claude
+*.tsbuildinfo
+npm-debug.log*
