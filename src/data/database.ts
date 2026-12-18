@@ -44,7 +44,11 @@ export async function openDatabase(config: NonNullable<AdminConfig['postgres']>)
     await database.query('CREATE SCHEMA IF NOT EXISTS admin');
     const migrator = new kysely.Migrator({
       db: connection, migrationTableSchema: 'admin',
-      provider: { getMigrations: async () => ({ '001_initial': { up: async (db) => migrate(wrap(db)) } }) },
+      provider: { getMigrations: async () => ({
+        '001_initial': { up: async (db) => migrate(wrap(db)) },
+        // The variant typed at registration, used until the contributor's first recording.
+        '002_declared_variant': { up: async (db) => { await wrap(db).query('ALTER TABLE admin.contributor_profiles ADD COLUMN variant_code text'); } },
+      }) },
     });
     const { error } = await migrator.migrateToLatest();
     if (error) throw new Error('Database migration failed');
