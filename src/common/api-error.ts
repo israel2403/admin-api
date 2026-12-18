@@ -16,7 +16,30 @@ const catalog = {
   REQUIRED_FIELD: [422, 'Required field'],
   INVALID_VALUE: [422, 'Invalid value'],
   CLIENT_ID_NOT_SUPPORTED: [403, 'Client id not supported'],
+  AUTHENTICATION_REQUIRED: [401, 'Authentication required'],
+  INSUFFICIENT_ROLE: [403, 'Insufficient role'],
+  SERVICE_UNAVAILABLE: [503, 'Service unavailable'],
   RESOURCE_NOT_FOUND: [404, 'Resource not found'],
+  DIGEST_REQUIRED: [400, 'Digest required'],
+  RESOURCE_ALREADY_EXISTS: [409, 'Resource already exists'],
+  VERSION_CONFLICT: [409, 'Version conflict'],
+  DUPLICATE_EXPRESSION: [422, 'Expression already recorded'],
+  UNKNOWN_CATEGORY: [422, 'Unknown category'],
+  UNKNOWN_VARIANT: [422, 'Unknown variant'],
+  TAKES_INCOMPLETE: [422, 'Takes incomplete'],
+  DUPLICATE_TAKE: [422, 'Duplicate take'],
+  DIGEST_MISMATCH: [422, 'Digest mismatch'],
+  AUDIO_FORMAT_UNSUPPORTED: [422, 'Audio format unsupported'],
+  AUDIO_TOO_SHORT: [422, 'Audio too short'],
+  AUDIO_TOO_LONG: [422, 'Audio too long'],
+  AUDIO_SILENT: [422, 'Audio silent'],
+  AUDIO_CORRUPT: [422, 'Audio corrupt'],
+  INVALID_CREDENTIALS: [401, 'Invalid credentials'],
+  INVALID_REFRESH_TOKEN: [401, 'Invalid refresh token'],
+  ACCOUNT_DISABLED: [403, 'Account disabled'],
+  ROLE_ASSIGNMENT_FORBIDDEN: [403, 'Role assignment forbidden'],
+  TOO_MANY_REQUESTS: [429, 'Too many requests'],
+  TOO_MANY_LOGIN_ATTEMPTS: [429, 'Too many login attempts'],
   INTERNAL_ERROR: [500, 'Internal server error'],
 } as const;
 
@@ -35,7 +58,7 @@ export class ApiException extends HttpException {
   readonly errors: ApiErrorItem[];
 
   constructor(errors: ApiErrorItem[], status?: number) {
-    super(errors[0].detail, status ?? Number(errors[0].status));
+    super(errors[0].detail ?? errors[0].title, status ?? Number(errors[0].status));
     this.errors = errors;
   }
 

@@ -23,9 +23,9 @@ export class InMemoryContributorRepository implements ContributorRepository {
     return this.contributors.find((c) => c.email.toLowerCase() === target);
   }
 
-  create(input: NewContributor): Contributor {
+  create(input: NewContributor, id = randomUUID()): Contributor {
     const contributor: Contributor = {
-      id: randomUUID(),
+      id,
       alias: this.nextAlias(input.variantCode),
       name: input.name.trim(),
       email: input.email.trim().toLowerCase(),
@@ -46,6 +46,10 @@ export class InMemoryContributorRepository implements ContributorRepository {
     if (!contributor) return undefined;
     contributor.specialistId = specialistId;
     return contributor;
+  }
+
+  setSpecialists(ids: string[], specialistId: string | null) {
+    for (const id of ids) this.setSpecialist(id, specialistId);
   }
 
   /** Public pseudonymous id, e.g. COL-ZON-108, sequenced per variant from 100. */

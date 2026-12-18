@@ -7,7 +7,7 @@ import { ContributorsService } from '../contributors/contributors.service.js';
 import { ContributorQueryDto } from '../contributors/dto/contributor-query.dto.js';
 import { CreateContributorDto } from '../contributors/dto/create-contributor.dto.js';
 import { InMemoryContributorRepository } from '../contributors/in-memory-contributor.repository.js';
-import { buildSeed } from '../data/seed.js';
+import { buildSeed } from '../../test/seed.js';
 import { CreateSpecialistDto } from '../specialists/dto/create-specialist.dto.js';
 import { SpecialistQueryDto } from '../specialists/dto/specialist-query.dto.js';
 import { InMemorySpecialistRepository } from '../specialists/in-memory-specialist.repository.js';
@@ -22,6 +22,7 @@ function validate<T>(metatype: Type<T>, value: unknown, type: 'body' | 'query' =
 }
 
 const specialistInput = {
+  password: 'test-password',
   name: 'Especialista de prueba',
   email: 'specialist@example.invalid',
   institution: 'Institución de prueba',
@@ -29,6 +30,7 @@ const specialistInput = {
 };
 
 const contributorInput = {
+  password: 'test-password',
   name: 'Colaborador de prueba',
   email: 'contributor@example.invalid',
   community: 'Comunidad de prueba',
@@ -89,34 +91,34 @@ describe('Admin input contract', () => {
 });
 
 describe('Admin domain contract', () => {
-  it('rejects duplicate email accounts across both directories, case-insensitively', () => {
+  it('rejects duplicate email accounts across both directories, case-insensitively', async () => {
     const { specialists, contributors } = services();
-    specialists.create(specialistInput);
-    expect(() => contributors.create({ ...contributorInput, email: specialistInput.email.toUpperCase() }))
-      .toThrow('Ya existe una cuenta con ese correo.');
-    contributors.create(contributorInput);
-    expect(() => specialists.create({ ...specialistInput, email: contributorInput.email.toUpperCase() }))
-      .toThrow('Ya existe una cuenta con ese correo.');
+    await specialists.create(specialistInput);
+    await expect(contributors.create({ ...contributorInput, email: specialistInput.email.toUpperCase() }))
+      .rejects.toThrow('Ya existe una cuenta con ese correo.');
+    await contributors.create(contributorInput);
+    await expect(specialists.create({ ...specialistInput, email: contributorInput.email.toUpperCase() }))
+      .rejects.toThrow('Ya existe una cuenta con ese correo.');
   });
 
-  it('moves the contributor and their derived workload between specialists without double counting', () => {
+  it('moves the contributor and their derived workload between specialists without double counting', async () => {
     const { seed, specialists, contributors, analytics } = services();
     const [first, second] = seed.specialists.filter((s) => s.status === 'ACTIVE' && s.variantCodes.includes('zongolica-ver'));
     const contributor = seed.contributors.find((c) => c.specialistId === first.id);
     if (!contributor) throw new Error('Missing assigned seed contributor');
-    const before = analytics.summary();
-    const firstBefore = specialists.detail(first.id);
-    const secondBefore = specialists.detail(second.id);
-    const old = contributors.list({ specialistId: first.id }).find((c) => c.id === contributor.id);
+    const before = (await analytics.summary());
+    const firstBefore = (await specialists.detail(first.id));
+    const secondBefore = (await specialists.detail(second.id));
+    const old = (await contributors.list({ specialistId: first.id })).find((c) => c.id === contributor.id);
     if (!old) throw new Error('Missing contributor view');
 
-    const updated = contributors.assign(contributor.id, second.id);
+    const updated = (await contributors.assign(contributor.id, second.id));
     expect(updated.specialistId).toBe(second.id);
     expect(updated.contributions).toBe(old.contributions);
-    expect(specialists.detail(first.id).contributorCount).toBe(firstBefore.contributorCount - 1);
-    expect(specialists.detail(second.id).contributorCount).toBe(secondBefore.contributorCount + 1);
-    expect(analytics.summary()).toEqual(before);
-    expect(analytics.bySpecialist().data.find((s) => s.id === second.id)?.contributors)
+    expect((await specialists.detail(first.id)).contributorCount).toBe(firstBefore.contributorCount - 1);
+    expect((await specialists.detail(second.id)).contributorCount).toBe(secondBefore.contributorCount + 1);
+    expect((await analytics.summary())).toEqual(before);
+    expect((await analytics.bySpecialist()).data.find((s) => s.id === second.id)?.contributors)
       .toBe(secondBefore.contributorCount + 1);
   });
 

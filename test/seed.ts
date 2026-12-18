@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { CATEGORIES, VARIANTS, aliasPrefix } from '../catalog/catalog.js';
-import type { Contributor } from '../contributors/contributor.js';
-import type { Specialist } from '../specialists/specialist.js';
-import type { ContributionRecord, Verdict } from '../analytics/contribution-stats.js';
-import { WEEK_MS, weekStartUtc } from '../analytics/weeks.js';
+import { CATEGORIES, VARIANTS, aliasPrefix } from '../src/catalog/catalog.js';
+import type { Contributor } from '../src/contributors/contributor.js';
+import type { Specialist } from '../src/specialists/specialist.js';
+import type { ContributionRecord, Verdict } from '../src/analytics/contribution-stats.js';
+import { WEEK_MS, weekStartUtc } from '../src/analytics/weeks.js';
 
 export interface SeedData {
   specialists: Specialist[];

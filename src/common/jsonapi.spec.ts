@@ -10,7 +10,7 @@ import { InMemoryContributorRepository } from '../contributors/in-memory-contrib
 import { InMemoryContributionStatsRepository } from '../analytics/in-memory-contribution-stats.repository.js';
 import { SpecialistsService } from '../specialists/specialists.service.js';
 import { ContributorsService } from '../contributors/contributors.service.js';
-import { buildSeed } from '../data/seed.js';
+import { buildSeed } from '../../test/seed.js';
 
 function failureOf(call: () => unknown): ApiException {
   try { call(); } catch (error) {
@@ -21,6 +21,7 @@ function failureOf(call: () => unknown): ApiException {
 }
 
 const specialistInput = {
+  password: "test-password",
   name: 'Especialista de prueba', email: 'specialist@example.invalid',
   institution: 'Institución de prueba', variantCodes: ['zongolica-ver'],
 };
@@ -78,18 +79,18 @@ describe('JSON:API input and serialization', () => {
 
   it('maps bracketed filters and aggregates unknown or invalid query parameters', () => {
     const mapping = { 'filter[specialist]': 'specialistId', 'filter[unassigned]': 'unassigned' };
-    const query = readQuery(`/api/v1/contributors?filter[specialist]=${id.toUpperCase()}&include=specialist`,
+    const query = readQuery(`/api/v1/admin/contributors?filter[specialist]=${id.toUpperCase()}&include=specialist`,
       ContributorQueryDto, mapping, 'specialist');
     expect(query.filters.specialistId).toBe(id);
     expect(query.include).toBe(true);
-    const error = failureOf(() => readQuery('/api/v1/contributors?filter[bogus]=1&filter[unassigned]=1',
+    const error = failureOf(() => readQuery('/api/v1/admin/contributors?filter[bogus]=1&filter[unassigned]=1',
       ContributorQueryDto, mapping, 'specialist'));
     expect(error.getStatus()).toBe(400);
     expect(error.errors).toMatchObject([
       { code: 'UNSUPPORTED_QUERY_PARAMETER', source: { parameter: 'filter[bogus]' } },
       { code: 'INVALID_VALUE', source: { parameter: 'filter[unassigned]' } },
     ]);
-    expect(readQuery('/api/v1/categories', EmptyQuery, {}).include).toBe(false);
+    expect(readQuery('/api/v1/admin/categories', EmptyQuery, {}).include).toBe(false);
   });
 
   it('decodes to-one and to-many linkage with UUIDs and null', () => {
@@ -100,29 +101,33 @@ describe('JSON:API input and serialization', () => {
     expect(failureOf(() => contributorLinks({ data: [] })).getStatus()).toBe(400);
   });
 
-  it('moves object references out of attributes and rejects bulk assignments atomically', () => {
+  it('moves object references out of attributes and rejects bulk assignments atomically', async () => {
     const seed = buildSeed();
     const specialistsRepo = new InMemorySpecialistRepository(seed.specialists);
     const contributorsRepo = new InMemoryContributorRepository(seed.contributors);
     const stats = new InMemoryContributionStatsRepository(seed.records);
     const specialists = new SpecialistsService(specialistsRepo, contributorsRepo, stats);
     const contributors = new ContributorsService(contributorsRepo, specialistsRepo, stats);
-    const active = specialists.list({ variant: 'zongolica-ver', status: 'ACTIVE' })[0];
-    const correct = contributors.list({ variant: 'zongolica-ver', unassigned: 'true' })[0];
-    const wrong = contributors.list({ variant: 'huasteca-hgo', unassigned: 'true' });
-    const result = failureOf(() => specialists.bulkAssign(active.id, [correct.id, wrong[0].id, wrong[1].id]));
+    const active = (await specialists.list({ variant: 'zongolica-ver', status: 'ACTIVE' }))[0];
+    const correct = (await contributors.list({ variant: 'zongolica-ver', unassigned: 'true' }))[0];
+    const wrong = await contributors.list({ variant: 'huasteca-hgo', unassigned: 'true' });
+    const result = await specialists.bulkAssign(active.id, [correct.id, wrong[0].id, wrong[1].id]).catch((error: unknown) => {
+      if (error instanceof ApiException) return error;
+      throw error;
+    });
+    if (!(result instanceof ApiException)) throw new Error('Expected assignment failure');
     expect(result.getStatus()).toBe(409);
     expect(result.errors).toMatchObject([
       { code: 'INVALID_STATE_TRANSITION', source: { pointer: '/data/1' } },
       { code: 'INVALID_STATE_TRANSITION', source: { pointer: '/data/2' } },
     ]);
-    expect(contributors.list({ unassigned: 'true' }).some((row) => row.id === correct.id)).toBe(true);
-    const assigned = contributors.assign(correct.id, active.id);
+    expect((await contributors.list({ unassigned: 'true' })).some((row) => row.id === correct.id)).toBe(true);
+    const assigned = await contributors.assign(correct.id, active.id);
     const doc = contributorResource(assigned);
     expect(doc.attributes).not.toHaveProperty('specialistId');
     expect(doc.attributes).not.toHaveProperty('specialistName');
     expect(doc.relationships?.specialist?.data).toEqual({ type: 'specialists', id: active.id });
-    const self = '/api/v1/specialists';
+    const self = '/api/v1/admin/specialists';
     const resource = specialistResource(active);
     expect(listDocument([resource], self)).toMatchObject({ data: [resource], meta: { total: 1 }, links: { self } });
     expect(resource.relationships?.contributors?.data).toBeUndefined();

@@ -5,40 +5,43 @@ import { ParseUuidPipe } from '../common/parse-uuid.pipe.js';
 import { SpecialistsService } from '../specialists/specialists.service.js';
 import { ContributorQueryDto } from './dto/contributor-query.dto.js';
 import { CreateContributorDto } from './dto/create-contributor.dto.js';
+import { IdentityRegistration } from '../data/auth.js';
 import { ContributorsService } from './contributors.service.js';
 
 @Controller('contributors')
 export class ContributorsController {
-  constructor(private readonly service: ContributorsService, private readonly specialists: SpecialistsService) {}
+  constructor(private readonly service: ContributorsService, private readonly specialists: SpecialistsService, private readonly identity: IdentityRegistration) {}
 
   @Get()
-  list(@Req() request: Request) {
+  async list(@Req() request: Request) {
     const { filters, include } = readQuery(request.originalUrl, ContributorQueryDto, {
       'filter[search]': 'search', 'filter[variant]': 'variant', 'filter[specialist]': 'specialistId',
       'filter[unassigned]': 'unassigned', 'filter[status]': 'status',
     }, 'specialist');
-    const contributors = this.service.list(filters);
+    const contributors = await this.service.list(filters);
     const ids = new Set(contributors.flatMap((item) => item.specialistId ? [item.specialistId] : []));
-    const included = include ? this.specialists.list({}).filter((item) => ids.has(item.id)).map((item) => specialistResource(item)) : undefined;
+    const included = include ? (await this.specialists.list({})).filter((item) => ids.has(item.id)).map((item) => specialistResource(item)) : undefined;
     return listDocument(contributors.map(contributorResource), request.originalUrl, included);
   }
 
   @Post()
   @HttpCode(201)
-  create(@Body() body: unknown, @Res({ passthrough: true }) response: Response) {
-    const result = this.service.create(createAttributes(body, 'contributors', CreateContributorDto));
-    response.location(`/api/v1/contributors/${result.id}`);
-    return { data: contributorResource(result) };
+  async create(@Req() request: Request, @Body() body: unknown, @Res({ passthrough: true }) response: Response) {
+    const input = createAttributes(body, 'contributors', CreateContributorDto);
+    const registration = await this.identity.register(input,'CONTRIBUTOR',request.get('Authorization') ?? '');
+    const result = await this.service.create(input,registration.id);
+    response.location(`/api/v1/admin/contributors/${result.id}`);
+    return registration.document;
   }
 
   @Patch(':id/relationships/specialist')
-  assign(@Param('id', ParseUuidPipe) id: string, @Body() body: unknown) {
+  async assign(@Param('id', ParseUuidPipe) id: string, @Body() body: unknown) {
     const specialistId = specialistLink(body);
     if (specialistId === null) {
-      this.service.unassign(id);
+      await this.service.unassign(id);
       return { data: null };
     }
-    this.service.assign(id, specialistId);
+    await this.service.assign(id, specialistId);
     return { data: identifier('specialists', specialistId) };
   }
 }

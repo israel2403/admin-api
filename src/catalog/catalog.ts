@@ -1,4 +1,4 @@
-/** Reference values shared with recording-service. Fictional catalog for this slice. */
+/** Reference values shared with recording-service. Catalog shared with recording-service. */
 
 export interface VariantRef {
   code: string;

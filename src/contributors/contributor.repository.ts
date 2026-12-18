@@ -5,11 +5,12 @@ import type { Contributor, NewContributor } from './contributor.js';
  * dropped in later. Assignment mutates `specialistId` in place.
  */
 export interface ContributorRepository {
-  findAll(): Contributor[];
-  findById(id: string): Contributor | undefined;
-  findByEmail(email: string): Contributor | undefined;
-  create(input: NewContributor): Contributor;
-  setSpecialist(id: string, specialistId: string | null): Contributor | undefined;
+  findAll(): Contributor[] | Promise<Contributor[]>;
+  findById(id: string): Contributor | undefined | Promise<Contributor | undefined>;
+  findByEmail(email: string): Contributor | undefined | Promise<Contributor | undefined>;
+  create(input: NewContributor, id?: string): Contributor | Promise<Contributor>;
+  setSpecialist(id: string, specialistId: string | null): Contributor | undefined | Promise<Contributor | undefined>;
+  setSpecialists(ids: string[], specialistId: string | null): void | Promise<void>;
 }
 
 export const CONTRIBUTOR_REPOSITORY = Symbol('ContributorRepository');

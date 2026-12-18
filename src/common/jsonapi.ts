@@ -19,7 +19,7 @@ export function specialistResource(specialist: SpecialistView, contributors?: Co
   const { id, ...attributes } = specialist;
   return resource('specialists', id, attributes, {
     contributors: {
-      links: { related: `/api/v1/contributors?filter%5Bspecialist%5D=${id}` },
+      links: { related: `/api/v1/admin/contributors?filter%5Bspecialist%5D=${id}` },
       ...(contributors !== undefined && { data: contributors.map((c) => identifier('contributors', c.id)) }),
     },
   });
@@ -29,7 +29,7 @@ export function contributorResource(contributor: ContributorView) {
   return resource('contributors', id, attributes, {
     specialist: {
       data: specialistId ? identifier('specialists', specialistId) : null,
-      links: { self: `/api/v1/contributors/${id}/relationships/specialist` },
+      links: { self: `/api/v1/admin/contributors/${id}/relationships/specialist` },
     },
   });
 }
@@ -85,10 +85,11 @@ function bodyError(error: ValidationError, fields: Record<string, unknown>): Api
   { pointer: '/data/attributes/' + escapePointer(field) });
 }
 
-export function createAttributes<T extends object>(body: unknown, type: string, metatype: Type<T>): T {
+export function createAttributes<T extends object>(body: unknown, type: string, metatype: Type<T>, id?: string): T {
   const data = requiredObject(documentData(body), '/data');
   checkType(data, type, '/data');
-  if (Object.hasOwn(data, 'id')) throw ApiException.failure('CLIENT_ID_NOT_SUPPORTED', 'El servidor genera el identificador.', { pointer: '/data/id' });
+  if (id !== undefined && data.id !== id) throw ApiException.failure('RESOURCE_TYPE_CONFLICT', 'Identificador inválido.', { pointer: '/data/id' });
+  if (id === undefined && Object.hasOwn(data, 'id')) throw ApiException.failure('CLIENT_ID_NOT_SUPPORTED', 'El servidor genera el identificador.', { pointer: '/data/id' });
   if (Object.hasOwn(data, 'relationships')) throw ApiException.failure('UNSUPPORTED_FIELD', 'Usa el endpoint de relaciones.', { pointer: '/data/relationships' });
   const attributes = requiredObject(data.attributes, '/data/attributes');
   const { value, errors } = validateDto(metatype, attributes);
