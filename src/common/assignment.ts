@@ -10,7 +10,7 @@ export function assignmentBlockReason(specialist: Specialist, contributor: Contr
   if (specialist.status !== 'ACTIVE') {
     return 'El especialista no está activo.';
   }
-  if (!specialist.variantCodes.includes(contributor.variantCode)) {
+  if (contributor.variantCode && !specialist.variantCodes.includes(contributor.variantCode)) {
     return 'El especialista no atiende la variante del colaborador.';
   }
   return null;

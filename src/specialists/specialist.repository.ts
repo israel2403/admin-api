@@ -5,10 +5,11 @@ import type { NewSpecialist, Specialist } from './specialist.js';
  * token; a Postgres or Kafka-fed adapter can replace it without touching services.
  */
 export interface SpecialistRepository {
-  findAll(): Specialist[];
-  findById(id: string): Specialist | undefined;
-  findByEmail(email: string): Specialist | undefined;
-  create(input: NewSpecialist): Specialist;
+  findAll(): Specialist[] | Promise<Specialist[]>;
+  findById(id: string): Specialist | undefined | Promise<Specialist | undefined>;
+  findByEmail(email: string): Specialist | undefined | Promise<Specialist | undefined>;
+  create(input: NewSpecialist, id?: string): Specialist | Promise<Specialist>;
+  updateProfile?(id: string, input: Pick<NewSpecialist, 'institution' | 'variantCodes' | 'email'>): Promise<void> | void;
 }
 
 export const SPECIALIST_REPOSITORY = Symbol('SpecialistRepository');

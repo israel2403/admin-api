@@ -1,19 +1,21 @@
-import { Controller, Get, Req } from '@nestjs/common';
+import { Controller, Get, Inject, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { EmptyQuery, listDocument, readQuery, resource } from '../common/jsonapi.js';
-import { CATEGORIES, VARIANTS } from './catalog.js';
+import { DATABASE, type SqlDatabase } from '../data/database.js';
+import { CATEGORIES, VARIANTS, type VariantRef, type CategoryRef } from './catalog.js';
 
 @Controller()
 export class CatalogController {
+  constructor(@Inject(DATABASE) private readonly db: SqlDatabase | null) {}
   @Get('variants')
-  variants(@Req() request: Request) {
+  async variants(@Req() request: Request) {
     readQuery(request.originalUrl, EmptyQuery, {});
-    return listDocument(VARIANTS.map(({ code, label, region }) => resource('variants', code, { label, region })), request.originalUrl);
+    return listDocument((this.db ? await this.db.query<VariantRef>('SELECT code,label,region FROM admin.variants ORDER BY sort_order') : VARIANTS).map(({ code, label, region }) => resource('variants', code, { label, region })), request.originalUrl);
   }
 
   @Get('categories')
-  categories(@Req() request: Request) {
+  async categories(@Req() request: Request) {
     readQuery(request.originalUrl, EmptyQuery, {});
-    return listDocument(CATEGORIES.map(({ code, label }) => resource('categories', code, { label })), request.originalUrl);
+    return listDocument((this.db ? await this.db.query<CategoryRef>('SELECT code,label FROM admin.categories ORDER BY sort_order') : CATEGORIES).map(({ code, label }) => resource('categories', code, { label })), request.originalUrl);
   }
 }

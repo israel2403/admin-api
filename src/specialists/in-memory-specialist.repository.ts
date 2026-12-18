@@ -22,14 +22,19 @@ export class InMemorySpecialistRepository implements SpecialistRepository {
     return this.specialists.find((s) => s.email.toLowerCase() === target);
   }
 
-  create(input: NewSpecialist): Specialist {
+  updateProfile(id: string, input: Pick<NewSpecialist, 'institution' | 'variantCodes' | 'email'>) {
+    const specialist = this.findById(id);
+    if (specialist) Object.assign(specialist, input);
+  }
+
+  create(input: NewSpecialist, id = randomUUID()): Specialist {
     const specialist: Specialist = {
-      id: randomUUID(),
+      id,
       name: input.name.trim(),
       email: input.email.trim().toLowerCase(),
       institution: input.institution.trim(),
       variantCodes: [...input.variantCodes],
-      status: 'INVITED',
+      status: 'ACTIVE',
       createdAt: new Date().toISOString(),
     };
     this.specialists.push(specialist);

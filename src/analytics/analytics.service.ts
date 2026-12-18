@@ -1,4 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { DATABASE, type SqlDatabase } from '../data/database.js';
+import { SqlAnalytics } from '../data/sql-analytics.js';
 import { CATEGORIES, VARIANTS } from '../catalog/catalog.js';
 import { CONTRIBUTOR_REPOSITORY } from '../contributors/contributor.repository.js';
 import type { ContributorRepository } from '../contributors/contributor.repository.js';
@@ -15,12 +17,14 @@ export class AnalyticsService {
     @Inject(SPECIALIST_REPOSITORY) private readonly specialists: SpecialistRepository,
     @Inject(CONTRIBUTOR_REPOSITORY) private readonly contributors: ContributorRepository,
     @Inject(CONTRIBUTION_STATS_REPOSITORY) private readonly stats: ContributionStatsRepository,
+    @Optional() @Inject(DATABASE) private readonly db?: SqlDatabase | null,
   ) {}
 
-  summary() {
-    const contributors = this.contributors.findAll();
-    const specialists = this.specialists.findAll();
-    const t = tally(this.stats.findAll());
+  async summary() {
+    if (this.db) return new SqlAnalytics(this.db).summary();
+    const contributors = await this.contributors.findAll();
+    const specialists = await this.specialists.findAll();
+    const t = tally(await this.stats.findAll());
     return {
       contributors: contributors.length,
       activeContributors: contributors.filter((c) => c.status === 'ACTIVE').length,
@@ -36,8 +40,9 @@ export class AnalyticsService {
     };
   }
 
-  byCategory() {
-    const records = this.stats.findAll();
+  async byCategory() {
+    if (this.db) return new SqlAnalytics(this.db).byCategory();
+    const records = await this.stats.findAll();
     return {
       data: CATEGORIES.map((category) => {
         const t = tally(records.filter((r) => r.categoryCode === category.code));
@@ -51,10 +56,11 @@ export class AnalyticsService {
     };
   }
 
-  byVariant() {
-    const records = this.stats.findAll();
-    const contributors = this.contributors.findAll();
-    const specialists = this.specialists.findAll();
+  async byVariant() {
+    if (this.db) return new SqlAnalytics(this.db).byVariant();
+    const records = await this.stats.findAll();
+    const contributors = await this.contributors.findAll();
+    const specialists = await this.specialists.findAll();
     return {
       data: VARIANTS.map((variant) => ({
         code: variant.code,
@@ -67,9 +73,10 @@ export class AnalyticsService {
   }
 
   /** Takes received vs takes validated per week, oldest first, weeks starting Monday (Mexico City). */
-  weekly(weeks: number) {
+  async weekly(weeks: number) {
+    if (this.db) return new SqlAnalytics(this.db).weekly(weeks);
     const buckets = new Map<number, { received: number; validated: number }>();
-    for (const record of this.stats.findAll()) {
+    for (const record of await this.stats.findAll()) {
       const key = weekStartUtc(new Date(record.createdAt)).getTime();
       const bucket = buckets.get(key) ?? { received: 0, validated: 0 };
       bucket.received += record.takes;
@@ -90,11 +97,12 @@ export class AnalyticsService {
     return { data };
   }
 
-  bySpecialist() {
-    const contributors = this.contributors.findAll();
-    const records = this.stats.findAll();
+  async bySpecialist() {
+    if (this.db) return new SqlAnalytics(this.db).bySpecialist();
+    const contributors = await this.contributors.findAll();
+    const records = await this.stats.findAll();
     return {
-      data: this.specialists.findAll().map((specialist) => {
+      data: (await this.specialists.findAll()).map((specialist) => {
         const assigned = new Set(
           contributors.filter((c) => c.specialistId === specialist.id).map((c) => c.id),
         );

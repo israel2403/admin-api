@@ -20,10 +20,10 @@ export class ContributorsService {
     @Inject(CONTRIBUTION_STATS_REPOSITORY) private readonly stats: ContributionStatsRepository,
   ) {}
 
-  list(query: ContributorQueryDto): ContributorView[] {
+  async list(query: ContributorQueryDto): Promise<ContributorView[]> {
     const search = query.search?.trim().toLowerCase();
-    return this.contributors
-      .findAll()
+    const [contributors, records] = await Promise.all([this.contributors.findAll(), this.stats.findAll()]);
+    return contributors
       .filter(
         (c) =>
           !search ||
@@ -40,38 +40,38 @@ export class ContributorsService {
         return true;
       })
       .filter((c) => !query.status || c.status === query.status)
-      .map((c) => this.view(c));
+      .map((c) => toContributorView(c, records));
   }
 
-  create(dto: CreateContributorDto): ContributorView {
-    if (this.contributors.findByEmail(dto.email) || this.specialists.findByEmail(dto.email)) {
+  async create(dto: CreateContributorDto, id?: string): Promise<ContributorView> {
+    if (await this.contributors.findByEmail(dto.email) || await this.specialists.findByEmail(dto.email)) {
       throw ApiException.duplicateEmail();
     }
-    return this.view(this.contributors.create(dto));
+    return this.view(await this.contributors.create(dto, id));
   }
 
-  assign(contributorId: string, specialistId: string): ContributorView {
-    const contributor = this.requireContributor(contributorId);
-    const specialist = this.specialists.findById(specialistId);
+  async assign(contributorId: string, specialistId: string): Promise<ContributorView> {
+    const contributor = await this.requireContributor(contributorId);
+    const specialist = await this.specialists.findById(specialistId);
     if (!specialist) throw ApiException.notFound('Especialista no encontrado.', { pointer: '/data/id' });
     const reason = assignmentBlockReason(specialist, contributor);
     if (reason) throw ApiException.conflict(reason, { pointer: '/data' });
-    this.contributors.setSpecialist(contributorId, specialistId);
-    return this.view(this.requireContributor(contributorId));
+    await this.contributors.setSpecialist(contributorId, specialistId);
+    return this.view(await this.requireContributor(contributorId));
   }
 
-  unassign(contributorId: string): void {
-    this.requireContributor(contributorId);
-    this.contributors.setSpecialist(contributorId, null);
+  async unassign(contributorId: string): Promise<void> {
+    await this.requireContributor(contributorId);
+    await this.contributors.setSpecialist(contributorId, null);
   }
 
-  private requireContributor(id: string): Contributor {
-    const contributor = this.contributors.findById(id);
+  private async requireContributor(id: string): Promise<Contributor> {
+    const contributor = await this.contributors.findById(id);
     if (!contributor) throw ApiException.notFound('Colaborador no encontrado.');
     return contributor;
   }
 
-  private view(contributor: Contributor): ContributorView {
-    return toContributorView(contributor, this.stats.findAll());
+  private async view(contributor: Contributor): Promise<ContributorView> {
+    return toContributorView(contributor, await this.stats.findAll());
   }
 }

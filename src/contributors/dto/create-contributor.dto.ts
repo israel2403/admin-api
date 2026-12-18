@@ -10,6 +10,10 @@ export class CreateContributorDto {
   @Length(3, 120)
   name!: string;
 
+  @IsString()
+  @Length(1, 128)
+  password!: string;
+
   @Transform(trimText)
   @IsEmail()
   email!: string;

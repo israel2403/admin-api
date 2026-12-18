@@ -16,7 +16,7 @@ export interface ContributionRecord {
 
 /** Storage port for contribution/verdict records. Injected by token. */
 export interface ContributionStatsRepository {
-  findAll(): ContributionRecord[];
+  findAll(): ContributionRecord[] | Promise<ContributionRecord[]>;
 }
 
 export const CONTRIBUTION_STATS_REPOSITORY = Symbol('ContributionStatsRepository');
