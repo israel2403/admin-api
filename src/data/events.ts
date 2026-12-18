@@ -64,9 +64,13 @@ export async function acceptEvent(db: SqlDatabase, topic: string, key: string, v
 
 export async function changeAssignment(tx: SqlDatabase, contributorId: string, specialistId: string | null) {
   const now = new Date().toISOString();
-  const [row] = await tx.query<{ version: number }>(`INSERT INTO admin.assignments VALUES ($1,$2,1,$3)
-    ON CONFLICT (contributor_id) DO UPDATE SET specialist_id=excluded.specialist_id,version=admin.assignments.version+1,
-    updated_at=excluded.updated_at WHERE admin.assignments.specialist_id IS DISTINCT FROM excluded.specialist_id RETURNING version`, [contributorId,specialistId,now]);
+  // Unassigning only touches an existing assignment: a contributor who never had one gets no event.
+  const [row] = specialistId === null
+    ? await tx.query<{ version: number }>(`UPDATE admin.assignments SET specialist_id=NULL,version=version+1,updated_at=$2
+      WHERE contributor_id=$1 AND specialist_id IS NOT NULL RETURNING version`, [contributorId,now])
+    : await tx.query<{ version: number }>(`INSERT INTO admin.assignments VALUES ($1,$2,1,$3)
+      ON CONFLICT (contributor_id) DO UPDATE SET specialist_id=excluded.specialist_id,version=admin.assignments.version+1,
+      updated_at=excluded.updated_at WHERE admin.assignments.specialist_id IS DISTINCT FROM excluded.specialist_id RETURNING version`, [contributorId,specialistId,now]);
   if (!row) return;
   const eventId = randomUUID();
   const payload = { eventId, type: 'ContributorAssignmentChanged', version: 1, occurredAt: now,

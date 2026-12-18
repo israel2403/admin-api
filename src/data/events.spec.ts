@@ -52,6 +52,14 @@ describe('Event projections and outbox', () => {
     expect(calls.filter((c) => c.statement.includes('INSERT INTO admin.assignment_outbox'))).toHaveLength(1);
   });
 
+  it('unassigns only an existing assignment and never inserts one', async () => {
+    const { db,calls } = fakeDatabase([[]]);
+    await changeAssignment(db,id,null);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].statement).toMatch(/^UPDATE admin\.assignments/);
+    expect(calls[0].statement).toContain('specialist_id IS NOT NULL');
+  });
+
   it('marks published only after the Kafka send succeeds', async () => {
     const payload = { eventId, type:'ContributorAssignmentChanged' };
     const row = { seq:'1',event_id:eventId,contributor_id:id,payload };
