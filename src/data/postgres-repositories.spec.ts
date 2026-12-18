@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PostgresContributors } from './postgres-repositories.js';
+import { PostgresContributors, contributorSql } from './postgres-repositories.js';
 import type { SqlDatabase } from './database.js';
 
 const specialist = 'c1268c48-b41d-4be9-bafe-d694fefa7315';
@@ -30,6 +30,16 @@ describe('PostgreSQL assignment adapter', () => {
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(statements.filter((sql) => sql.includes('INSERT INTO admin.assignments'))).toHaveLength(2);
     expect(statements.filter((sql) => sql.includes('INSERT INTO admin.assignment_outbox'))).toHaveLength(2);
+  });
+  it('stores the variant declared at registration with the profile', async () => {
+    const {db,statements} = database('zongolica-ver');
+    await new PostgresContributors(db).create({ name:'Fixture', email:'f@example.test', password:'x', community:'Fixture',
+      variantCode:'huasteca-hgo' } as never, first);
+    const insert = statements.find((sql) => sql.includes('INSERT INTO admin.contributor_profiles'));
+    expect(insert).toContain('variant_code');
+  });
+  it('falls back to the declared variant when there is no recording', () => {
+    expect(contributorSql).toContain("coalesce(c.variant_code,p.default_variant,pro.variant_code,'')");
   });
   it('validates every contributor before writing any assignment', async () => {
     const {db,statements} = database('huasteca-hgo');

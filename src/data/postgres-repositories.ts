@@ -12,8 +12,8 @@ const specialistQuery = `SELECT p.id,p.full_name AS name,coalesce(s.institutiona
   coalesce(s.institution,'') AS institution,coalesce(s.variants,'{}') AS "variantCodes",
   CASE WHEN p.status='ACTIVE' THEN 'ACTIVE' ELSE 'INACTIVE' END AS status,p.created_at AS "createdAt"
   FROM admin.people p LEFT JOIN admin.specialist_profiles s ON s.person_id=p.id WHERE 'SPECIALIST'=ANY(p.roles)`;
-const contributorQuery = `SELECT p.id,p.full_name AS name,'COL-' || upper(substr(p.id::text,1,8)) AS alias,
-  '' AS email,coalesce(pro.community,'') AS community,coalesce(c.variant_code,'') AS "variantCode",
+export const contributorSql = `SELECT p.id,p.full_name AS name,'COL-' || upper(substr(p.id::text,1,8)) AS alias,
+  '' AS email,coalesce(pro.community,'') AS community,coalesce(c.variant_code,p.default_variant,pro.variant_code,'') AS "variantCode",
   pro.age_years AS "ageYears",pro.gender,
   CASE WHEN p.status='ACTIVE' THEN 'ACTIVE' ELSE 'INACTIVE' END AS status,
   a.specialist_id AS "specialistId",p.created_at AS "createdAt"
@@ -71,9 +71,9 @@ async function saveNewPerson(db: SqlDatabase, id: string, name: string, role: st
 
 export class PostgresContributors implements ContributorRepository {
   constructor(private readonly db: SqlDatabase) {}
-  async findAll() { return (await this.db.query<Contributor>(contributorQuery + ' ORDER BY p.full_name,p.id')).map(date); }
+  async findAll() { return (await this.db.query<Contributor>(contributorSql + ' ORDER BY p.full_name,p.id')).map(date); }
   async findById(id: string) {
-    const [row] = await this.db.query<Contributor>(contributorQuery + ' AND p.id=$1', [id]);
+    const [row] = await this.db.query<Contributor>(contributorSql + ' AND p.id=$1', [id]);
     return row && date(row);
   }
   async findByEmail() { return undefined; }
@@ -81,9 +81,10 @@ export class PostgresContributors implements ContributorRepository {
     if (!id) throw new Error('Identity registration required');
     await this.db.transaction(async (tx) => {
       await saveNewPerson(tx,id,input.name,'CONTRIBUTOR');
-      await tx.query(`INSERT INTO admin.contributor_profiles VALUES ($1,$2,$3,$4) ON CONFLICT(person_id)
-        DO UPDATE SET community=excluded.community,age_years=excluded.age_years,gender=excluded.gender`,
-      [id,input.community,input.ageYears ?? null,input.gender ?? null]);
+      await tx.query(`INSERT INTO admin.contributor_profiles (person_id,community,age_years,gender,variant_code)
+        VALUES ($1,$2,$3,$4,$5) ON CONFLICT(person_id) DO UPDATE SET community=excluded.community,
+        age_years=excluded.age_years,gender=excluded.gender,variant_code=excluded.variant_code`,
+      [id,input.community,input.ageYears ?? null,input.gender ?? null,input.variantCode]);
     });
     const row = await this.findById(id);
     if (!row) throw new Error('New contributor missing');
