@@ -1,4 +1,5 @@
 import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
+import { isLatestRequest } from '../releases/route.js';
 import type { Request, Response } from 'express';
 import { ApiException } from '../common/api-error.js';
 import { CONFIG, type AdminConfig } from './config.js';
@@ -29,8 +30,8 @@ export function verifier(config: AdminConfig): TokenVerifier {
 export class AdminGuard implements CanActivate {
   constructor(@Inject(TOKEN_VERIFIER) private readonly verify: TokenVerifier) {}
   async canActivate(context: ExecutionContext) {
-    const request = context.switchToHttp().getRequest<Request>();
-    if (request.method === 'GET' && request.path === '/api/v1/admin/health') return true;
+    const request = context.switchToHttp().getRequest<Request & { adminId: string }>();
+    if (isLatestRequest(request) || (request.method === 'GET' && request.path === '/api/v1/admin/health')) return true;
     const response = context.switchToHttp().getResponse<Response>();
     let claims: Claims;
     try {
@@ -44,6 +45,7 @@ export class AdminGuard implements CanActivate {
       throw ApiException.failure('AUTHENTICATION_REQUIRED');
     }
     if (!Array.isArray(claims.roles) || !claims.roles.includes('ADMIN')) throw ApiException.failure('INSUFFICIENT_ROLE');
+    request.adminId = claims.sub;
     return true;
   }
 }

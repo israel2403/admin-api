@@ -1,6 +1,7 @@
 export interface AdminConfig {
   source: 'postgres' | 'memory';
   identityUrl: string;
+  downloadHost: string;
   jwksUri: string;
   postgres?: { host: string; port: number; database: string; user: string; password: string };
   kafka?: { brokers: string[]; password: string; caPath: string };
@@ -13,7 +14,12 @@ export function configuration(env: NodeJS.ProcessEnv = process.env): AdminConfig
   };
   const source = env.DATA_SOURCE ?? 'postgres';
   if (source !== 'postgres' && source !== 'memory') throw new Error('Invalid configuration: DATA_SOURCE');
-  const config: AdminConfig = { source, identityUrl: required('IDENTITY_URL'), jwksUri: required('IDENTITY_JWKS_URI') };
+  const config: AdminConfig = { source, identityUrl: required('IDENTITY_URL'), jwksUri: required('IDENTITY_JWKS_URI'), downloadHost: required('APP_DOWNLOAD_HOST').toLowerCase() };
+  const host = config.downloadHost;
+  if (host.length > 253 || host.split('.').some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ||
+      !URL.canParse('https://' + host) || new URL('https://' + host).hostname !== host) {
+    throw new Error('Invalid configuration: APP_DOWNLOAD_HOST');
+  }
   for (const [key, value] of [['IDENTITY_URL', config.identityUrl], ['IDENTITY_JWKS_URI', config.jwksUri]]) {
     try { const url = new URL(value); if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error(); }
     catch { throw new Error(`Invalid configuration: ${key}`); }

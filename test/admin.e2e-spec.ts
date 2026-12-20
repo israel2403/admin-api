@@ -57,7 +57,7 @@ describe('Admin JSON:API', () => {
     const seed = buildSeed();
     const emails = new Set<string>();
     const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(CONFIG).useValue({ source: 'memory', identityUrl: 'http://identity.invalid', jwksUri: 'http://identity.invalid/jwks' })
+      .overrideProvider(CONFIG).useValue({ source: 'memory', downloadHost: 'api.invalid', identityUrl: 'http://identity.invalid', jwksUri: 'http://identity.invalid/jwks' })
       .overrideProvider(TOKEN_VERIFIER).useValue(async (token: string) => {
         if (!['admin-fixture','contributor-fixture'].includes(token)) throw new Error('invalid token');
         return { sub: 'c1268c48-b41d-4be9-bafe-d694fefa7315', exp: Date.now()/1000+60, roles: [token === 'admin-fixture' ? 'ADMIN' : 'CONTRIBUTOR'] };
@@ -85,6 +85,73 @@ describe('Admin JSON:API', () => {
   const patch = (id: string, specialist: string | null) => http().patch(`/api/v1/admin/contributors/${id}/relationships/specialist`)
     .set('Accept', JSON_API).set('Content-Type', JSON_API).send(JSON.stringify(specialistLink(specialist)));
   const bulk = (id: string, contributors: string[]) => post(`/api/v1/admin/specialists/${id}/relationships/contributors`, contributorLinks(contributors));
+  describe('Tepetl releases', () => {
+    const path = '/api/v1/admin/app-releases';
+    const latest = '/api/v1/app-releases/latest';
+    const anonymous = () => request(app.getHttpServer());
+    const attributes = (versionCode: number) => ({
+      versionCode, versionName: '1.0', minVersionCode: 0, sha256: 'a'.repeat(64),
+      size: 4294967297, downloadUrl: `https://api.invalid/app/tepetl-${versionCode}.apk`, notes: 'Correcciones',
+    });
+    const publish = (code: number) => post(path, create('app-releases', attributes(code)));
+    const withdraw = (id: string, body: object) => http().patch(path + '/' + id)
+      .set('Content-Type', JSON_API).send(JSON.stringify(body));
+
+    it('returns public JSON:API and falls back after withdrawal', async () => {
+      const empty = await anonymous().get(latest).expect(404).expect('Content-Type', JSON_API);
+      expect(empty.body.errors[0].code).toBe('RESOURCE_NOT_FOUND');
+      const first = await publish(2).expect(201);
+      const second = await publish(4).expect(201).expect('Cache-Control', 'no-store');
+      const id = second.body.data.id as string;
+      expect(second.body.data.attributes.publishedBy).toBe('c1268c48-b41d-4be9-bafe-d694fefa7315');
+      const response = await anonymous().get(latest).expect(200).expect('Cache-Control', 'public, max-age=300').expect('Content-Type', JSON_API);
+      expect(response.body).toEqual({ data: { type: 'app-releases', id, attributes: attributes(4) } });
+      await withdraw(id, { withdrawn: false }).expect(422);
+      await withdraw(id, { withdrawn: true, size: 42 }).expect(400);
+      await withdraw(missing, { withdrawn: true }).expect(404);
+      await withdraw(id, { withdrawn: true }).expect(200);
+      expect((await anonymous().get(latest).expect(200)).body.data.id).toBe(first.body.data.id);
+      const list = await get(path).expect(200);
+      expect(list.body.meta.total).toBe(2);
+      expect(list.body.data[0].attributes.withdrawnAt).toEqual(expect.any(String));
+      for (const code of [4, 3]) {
+        expect((await publish(code).expect(409)).body.errors[0].code).toBe('VERSION_CONFLICT');
+      }
+      await withdraw(first.body.data.id as string, { data: { type: 'app-releases', id: first.body.data.id, attributes: { withdrawn: true } } }).expect(200);
+      await anonymous().get(latest).expect(404);
+    });
+
+    it('limits the public exception to latest GET and checks media types', async () => {
+      await anonymous().get(latest).set('Accept', 'text/plain').expect(406);
+      await anonymous().post(latest).expect(404);
+      await anonymous().get(path).expect(401);
+      await anonymous().post(path).set('Content-Type', JSON_API).expect(401);
+      await anonymous().patch(path + '/' + missing).set('Content-Type', JSON_API).expect(401);
+      await post(path, create('app-releases', attributes(1))).set('Authorization', 'Bearer contributor-fixture').expect(403);
+      await http().post(path).set('Content-Type', 'application/json').send({}).expect(415);
+    });
+
+    it('rejects missing, mistyped, unknown and out-of-range attributes', async () => {
+      const invalid = (changes: object) => post(path, create('app-releases', { ...attributes(2), ...changes }));
+      for (const key of Object.keys(attributes(2))) await invalid({ [key]: undefined }).expect(422);
+      for (const changes of [{ versionCode: '2' }, { size: '3' }, { minVersionCode: '0' }, { notes: 1 },
+        { versionName: 1 }, { sha256: 1 }, { downloadUrl: 1 }, { publishedBy: missing }]) await invalid(changes).expect(400);
+      for (const changes of [{ versionCode: 0 }, { versionCode: 2.5 }, { versionCode: 2147483648 },
+        { minVersionCode: -1 }, { minVersionCode: 3 }, { minVersionCode: 0.5 }, { versionName: '' },
+        { versionName: 'a'.repeat(41) }, { size: 0 }, { size: 1.5 }, { size: Number.MAX_SAFE_INTEGER + 1 },
+        { notes: 'a'.repeat(1001) }, { sha256: 'A'.repeat(64) }, { sha256: '0'.repeat(63) }, { sha256: 'g'.repeat(64) }]) {
+        await invalid(changes).expect(422);
+      }
+      const url = attributes(2).downloadUrl;
+      for (const downloadUrl of [url.replace('https:', 'http:'), url.replace('api.invalid', 'evil.invalid'),
+        url.replace('api.invalid', 'api.invalid:443'), url.replace('api.invalid', 'user@api.invalid'),
+        url.replace('api.invalid', 'api.invalid@evil.invalid'), url + '?a', url + '#', attributes(3).downloadUrl,
+        url.replace('/app/', '/other/../app/'), url.replace('.apk', '.zip')]) {
+        const result = await invalid({ downloadUrl }).expect(422);
+        expect(result.body.errors[0].source.pointer).toBe('/data/attributes/downloadUrl');
+      }
+    });
+  });
 
   async function specialists(): Promise<SpecialistRow[]> {
     return (await get('/api/v1/admin/specialists').expect(200)).body.data as SpecialistRow[];

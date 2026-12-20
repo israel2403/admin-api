@@ -1,5 +1,6 @@
 import { PhonesController } from './phones/phones.controller.js';
 import { PhonesService } from './phones/phones.service.js';
+import { ReleasesModule } from './releases/releases.module.js';
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { AdminGuard } from './data/auth.js';
@@ -15,6 +16,7 @@ import { SpecialistsModule } from './specialists/specialists.module.js';
   controllers: [HealthController, PhonesController],
   imports: [
     DataModule,
+    ReleasesModule,
     CatalogModule,
     SpecialistsModule,
     ContributorsModule,
