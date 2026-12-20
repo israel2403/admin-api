@@ -15,7 +15,7 @@ trap cleanup EXIT
 docker network create "$run_id" >/dev/null
 docker run -d --name "$run_id-app" --network "$run_id" --network-alias app \
     --read-only --cap-drop ALL --security-opt no-new-privileges:true --user 1000:1000 \
-    -e DATA_SOURCE=memory -e IDENTITY_URL=http://identity.invalid \
+    -e DATA_SOURCE=memory -e APP_DOWNLOAD_HOST=api.invalid -e IDENTITY_URL=http://identity.invalid \
     -e IDENTITY_JWKS_URI=http://identity.invalid/oauth2/jwks \
     "$IMAGE_REF" >/dev/null
 curl_in() { docker run --rm --network "$run_id" "$CURL" "$@"; }

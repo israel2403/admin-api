@@ -1,7 +1,7 @@
 import { JSON_API } from '../common/jsonapi-media.js';
 import { PhonesService } from './phones.service.js';
 
-const service = new PhonesService({ source: 'memory', identityUrl: 'https://identity.invalid', jwksUri: '' });
+const service = new PhonesService({ source: 'memory', identityUrl: 'https://identity.invalid', jwksUri: '', downloadHost: 'api.invalid' });
 const device = { type: 'devices', id: 'phone', attributes: { status: 'RELEASED', uploadsUntil: null } };
 
 describe('PhonesService', () => {

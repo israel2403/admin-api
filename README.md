@@ -71,9 +71,12 @@ Environment: `PORT` (3000), `HOST` (127.0.0.1; the image uses 0.0.0.0), `CORS_OR
 
 ## Real data and authentication
 
-The API is served under `/api/v1/admin`. The health probe
-`GET /api/v1/admin/health` is public; the directory and analytics routes require
-an identity-issued ES384 bearer token with the ADMIN role.
+Only `GET /api/v1/admin/health` and `GET /api/v1/app-releases/latest` are public.
+All other routes use the `/api/v1/admin` prefix and require an identity-issued
+ES384 bearer token with the ADMIN role.
+
+Set `APP_DOWNLOAD_HOST` in both data modes to the API's public hostname
+(e.g. `nahuatl-api.duckdns.org`), without a scheme, credentials, port or path.
 
 Set `IDENTITY_URL` to the identity-service origin and `IDENTITY_JWKS_URI` to
 its JWKS endpoint. The default `DATA_SOURCE=postgres` uses `PGHOST`, `PGPORT`
@@ -87,3 +90,47 @@ Use `DATA_SOURCE=memory` for an empty local demo with real identity login.
 Test fixtures live in `test/seed.ts`; they are excluded from the production build.
 Passwords and bearer tokens are forwarded to identity only when required and
 are never stored in PostgreSQL.
+
+## Tepetl Android releases
+
+`GET /api/v1/app-releases/latest` returns the highest version still available
+with `Cache-Control: public, max-age=300`. The public resource contains only
+the seven attributes below and a server-generated UUID. If no release is
+available, the response is 404 with code `RESOURCE_NOT_FOUND`.
+
+Serve the APK over HTTPS on the API host before publishing its metadata.
+Send `POST /api/v1/admin/app-releases` with the ADMIN bearer token and the
+JSON:API headers above. Replace the example digest and byte count with the
+actual file values.
+
+```json
+{
+  "data": {
+    "type": "app-releases",
+    "attributes": {
+      "versionCode": 42,
+      "versionName": "1.4.2",
+      "minVersionCode": 0,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "size": 24731002,
+      "downloadUrl": "https://nahuatl-api.duckdns.org/app/tepetl-42.apk",
+      "notes": "Corregimos un problema al guardar grabaciones."
+    }
+  }
+}
+```
+
+Publication returns 201. The URL must match
+`https://<APP_DOWNLOAD_HOST>/app/tepetl-<versionCode>.apk` exactly.
+Use a positive 32-bit signed version code, a minimum from zero through that
+code, a 1–40 character version name, a lowercase SHA-256 digest, a positive
+safe integer size in bytes and up to 1000 characters of Spanish notes.
+Reusing or lowering a version code returns 409 `VERSION_CONFLICT`, even
+after withdrawal.
+
+- `GET /api/v1/admin/app-releases` lists all releases newest version first,
+  including `publishedBy`, `publishedAt` and `withdrawnAt`.
+- `PATCH /api/v1/admin/app-releases/:id` accepts `{"withdrawn":true}` or a
+  JSON:API resource with matching type and ID and `withdrawn: true` in its
+  attributes. The public endpoint falls back to the previous available
+  release. Cached responses may persist for five minutes.

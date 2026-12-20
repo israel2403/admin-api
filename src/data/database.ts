@@ -48,6 +48,21 @@ export async function openDatabase(config: NonNullable<AdminConfig['postgres']>)
         '001_initial': { up: async (db) => migrate(wrap(db)) },
         // The variant typed at registration, used until the contributor's first recording.
         '002_declared_variant': { up: async (db) => { await wrap(db).query('ALTER TABLE admin.contributor_profiles ADD COLUMN variant_code text'); } },
+        '003_app_releases': { up: async (db) => {
+          await wrap(db).query(`CREATE TABLE admin.app_releases (
+            id uuid PRIMARY KEY,
+            version_code integer NOT NULL UNIQUE CHECK (version_code > 0),
+            version_name text NOT NULL CHECK (length(version_name) BETWEEN 1 AND 40),
+            min_version_code integer NOT NULL CHECK (min_version_code BETWEEN 0 AND version_code),
+            sha256 char(64) NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$'),
+            size bigint NOT NULL CHECK (size > 0),
+            download_url text NOT NULL,
+            notes text NOT NULL CHECK (length(notes) <= 1000),
+            published_by uuid NOT NULL,
+            published_at timestamptz NOT NULL DEFAULT now(),
+            withdrawn_at timestamptz
+          )`);
+        } },
       }) },
     });
     const { error } = await migrator.migrateToLatest();

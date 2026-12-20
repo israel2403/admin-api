@@ -36,12 +36,12 @@ describe('Admin authorization', () => {
   });
   it('fails fast naming the missing config without including values',() => {
     expect(() => configuration({})).toThrow('IDENTITY_URL');
-    expect(() => configuration({IDENTITY_URL:'http://identity.invalid',IDENTITY_JWKS_URI:'http://identity.invalid/jwks'})).toThrow('PGHOST');
+    expect(() => configuration({APP_DOWNLOAD_HOST:'api.invalid',IDENTITY_URL:'http://identity.invalid',IDENTITY_JWKS_URI:'http://identity.invalid/jwks'})).toThrow('PGHOST');
   });
   it('forwards registration credentials and the caller bearer only to identity',async () => {
     const fetch = vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response(JSON.stringify({data:{type:'users',id:subject}}),{status:201}));
     try {
-      const registration = new IdentityRegistration({source:'memory',identityUrl:'http://identity.invalid',jwksUri:'http://identity.invalid/jwks'});
+      const registration = new IdentityRegistration({source:'memory',downloadHost:'api.invalid',identityUrl:'http://identity.invalid',jwksUri:'http://identity.invalid/jwks'});
       const value = await registration.register({name:'Fixture',email:'fixture@example.invalid',password:'fixture-password'},'SPECIALIST','Bearer fixture');
       expect(value.id).toBe(subject);
       const [url, request] = fetch.mock.calls[0];
@@ -60,7 +60,7 @@ it.skipIf(!joseInstalled)('verifies ES384, issuer, audience and expiry through t
   const fetch = vi.spyOn(globalThis,'fetch').mockImplementation(async () =>
     new Response(JSON.stringify({keys:[jwk]}),{status:200,headers:{'Content-Type':'application/json'}}));
   try {
-    const check = verifier({source:'memory',identityUrl:'http://identity.invalid',jwksUri:'http://identity.invalid/jwks'});
+    const check = verifier({source:'memory',downloadHost:'api.invalid',identityUrl:'http://identity.invalid',jwksUri:'http://identity.invalid/jwks'});
     expect((await check(token(['ADMIN']))).roles).toEqual(['ADMIN']);
     await expect(check(token(['ADMIN'],1))).rejects.toThrow();
     await expect(check(token(['ADMIN'],Date.now()/1000+60,'wrong-audience'))).rejects.toThrow();

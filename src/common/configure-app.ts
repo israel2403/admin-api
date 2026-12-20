@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { Logger, StreamableFile, type INestApplication, type NestInterceptor } from '@nestjs/common';
+import { LATEST_PATH, isLatestRequest } from '../releases/route.js';
+import { RequestMethod, Logger, StreamableFile, type INestApplication, type NestInterceptor } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { map } from 'rxjs';
@@ -10,7 +11,7 @@ import { checkAccept, checkContentType, JSON_API } from './jsonapi-media.js';
 const log = new Logger('Request');
 
 export function configureApp(app: INestApplication): void {
-  app.setGlobalPrefix('api/v1/admin');
+  app.setGlobalPrefix('api/v1/admin', { exclude: [{ path: LATEST_PATH, method: RequestMethod.GET }] });
   const adapter = app.getHttpAdapter() as ExpressAdapter;
   adapter.disable('x-powered-by');
   app.use((request: Request, response: Response, next: NextFunction) => {
@@ -24,7 +25,7 @@ export function configureApp(app: INestApplication): void {
   });
   // Nest's own 404 only covers the api/v1 prefix; Express would answer anything else with HTML.
   app.use((request: Request, response: Response, next: NextFunction) => {
-    if (request.path === '/api/v1/admin' || request.path.startsWith('/api/v1/admin/')) { next(); return; }
+    if (isLatestRequest(request) || request.path === '/api/v1/admin' || request.path.startsWith('/api/v1/admin/')) { next(); return; }
     sendErrors(response, 404, [errorItem('RESOURCE_NOT_FOUND')]);
   });
   app.enableCors({ origin: process.env.CORS_ORIGIN ?? 'http://localhost:5173' });
