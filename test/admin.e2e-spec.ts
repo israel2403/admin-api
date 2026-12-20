@@ -344,4 +344,47 @@ describe('Admin JSON:API', () => {
     const denied = await get('/api/v1/admin/variants').set('Origin', 'http://evil.example').expect(200);
     expect(denied.headers['access-control-allow-origin']).toBe('http://localhost:5173');
   });
+  describe('phones', () => {
+    const path = `/api/v1/admin/users/${missing}/phones`;
+    const device = { type: 'devices', id: randomUUID(), attributes: { status: 'ACTIVE' } };
+    const release = (attributes: object) => http().patch('/api/v1/admin/phones/' + device.id)
+      .set('Content-Type', JSON_API).set('Accept', JSON_API)
+      .send(JSON.stringify({ data: { ...device, attributes: { status: 'RELEASED', ...attributes } } }));
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('lists and releases a stolen phone with a trimmed note', async () => {
+      const updated = { ...device, attributes: { status: 'RELEASED', uploadsUntil: null } };
+      const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: [device] }))
+        .mockResolvedValueOnce(Response.json({ data: updated }));
+      expect((await get(path).expect(200)).body).toMatchObject({ data: [device], meta: { total: 1 }, links: { self: path } });
+      expect((await release({ releaseNote: '  Robado  ', keepUploads: false }).expect(200)).body.data).toEqual(updated);
+      expect(JSON.parse(fetch.mock.calls[1][1]?.body as string).data.attributes).toEqual({
+        status: 'RELEASED', releaseNote: 'Robado', keepUploads: false,
+      });
+    });
+
+    it('blocks invalid input and non-admins before contacting identity', async () => {
+      const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error());
+      await get('/api/v1/admin/users/bad/phones').expect(404);
+      await get(path).set('Authorization', 'Bearer contributor-fixture').expect(403);
+      await release({ releaseNote: 'lost' }).set('Authorization', 'Bearer contributor-fixture').expect(403);
+      for (const attributes of [{}, { releaseNote: ' ab ' }, { releaseNote: 'a'.repeat(501) },
+        { releaseNote: 'lost', keepUploads: 'false' }, { releaseNote: 'lost', keepUploads: null }]) {
+        await release(attributes).expect(422);
+      }
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it.each([[409, 'INVALID_STATE_TRANSITION'], [404, 'RESOURCE_NOT_FOUND'], [422, 'INVALID_VALUE']] as const)(
+      'preserves identity errors (%s)', async (status, code) => {
+        const errors = [{ status: String(status), code, title: code, detail: code, source: { pointer: '/data/attributes/releaseNote' } }];
+        vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ errors }, { status }));
+        expect((await release({ releaseNote: 'lost' }).expect(status)).body.errors).toEqual(errors);
+      });
+
+    it('reports identity outages', async () => {
+      vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error());
+      expect((await get(path).expect(503)).body.errors[0].code).toBe('SERVICE_UNAVAILABLE');
+    });
+  });
 });

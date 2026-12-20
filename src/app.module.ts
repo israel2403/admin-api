@@ -1,3 +1,5 @@
+import { PhonesController } from './phones/phones.controller.js';
+import { PhonesService } from './phones/phones.service.js';
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { AdminGuard } from './data/auth.js';
@@ -10,7 +12,7 @@ import { ContributorsModule } from './contributors/contributors.module.js';
 import { SpecialistsModule } from './specialists/specialists.module.js';
 
 @Module({
-  controllers: [HealthController],
+  controllers: [HealthController, PhonesController],
   imports: [
     DataModule,
     CatalogModule,
@@ -19,6 +21,7 @@ import { SpecialistsModule } from './specialists/specialists.module.js';
     AnalyticsModule,
   ],
   providers: [
+    PhonesService,
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
     { provide: APP_GUARD, useClass: AdminGuard },
   ],
